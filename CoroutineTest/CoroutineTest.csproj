@@ -1,0 +1,10 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>netcoreapp3.1</TargetFramework>
+    <AssemblyVersion>2021.3.30.0902</AssemblyVersion>
+    <FileVersion>2021.3.30.0902</FileVersion>
+  </PropertyGroup>
+
+</Project>
