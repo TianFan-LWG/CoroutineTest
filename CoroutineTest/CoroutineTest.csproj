@@ -3,8 +3,8 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>netcoreapp3.1</TargetFramework>
-    <AssemblyVersion>2021.3.30.0902</AssemblyVersion>
-    <FileVersion>2021.3.30.0902</FileVersion>
+    <AssemblyVersion>2021.4.14.0355</AssemblyVersion>
+    <FileVersion>2021.4.14.0355</FileVersion>
   </PropertyGroup>
 
 </Project>
