@@ -1,40 +1,118 @@
 ﻿using System;
 using System.Collections;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Threading;
 using System.Threading.Tasks;
 
+using static CoroutineTest.CoroutineWaitBase<CoroutineTest.WaitForTime>;
+
 namespace CoroutineTest
 {
-
     #region 自定义携程控制类型
 
     public interface ICoroutineWait
     {
         bool Wait();
     }
-    //按时间等待
-    public sealed class WaitForTime : ICoroutineWait
+    public abstract class CoroutineWaitBase<T> : ICoroutineWait where T : class, ICoroutineWait, new()
+    {
+        protected static ConcurrentQueue<T> InstancePool = new ConcurrentQueue<T>();
+        public static int PoolSize { get; set; } = 1024;
+        protected CoroutineWaitBase() { }
+        public abstract bool Wait();
+        public abstract T Reset();
+        public void Recycle()
+        {
+            if(InstancePool.Count < PoolSize)
+                InstancePool.Enqueue(Reset());
+        }
+        protected static T Build(Action<T> action)
+        {
+            if(!InstancePool.TryDequeue(out var wait))
+            {
+                wait = new T();
+            }
+
+            action?.Invoke(wait);
+            return wait;
+        }
+
+        public static void ClearPool()
+        {
+            InstancePool.Clear();
+        }
+    }
+
+    /// <summary>
+    /// 按时间等待,简易版
+    /// </summary>
+    public sealed class WaitForTime_S : ICoroutineWait
     {
         private DateTime _Time;
-        public WaitForTime(double seconds)
+        public WaitForTime_S(double seconds)
         {
             _Time = DateTime.Now.AddSeconds(seconds);
         }
-        public WaitForTime(DateTime time)
+
+        public WaitForTime_S(DateTime time)
         {
             _Time = time;
         }
+
         public bool Wait()
         {
             return _Time > DateTime.Now;
         }
     }
-    //按帧等待
-    public sealed class WaitForEndOfFrame : ICoroutineWait
+    /// <summary>
+    /// 按时间等待,回收版
+    /// </summary>
+    public sealed class WaitForTime : CoroutineWaitBase<WaitForTime>
+    {
+        private DateTime _Time;
+        public WaitForTime()
+        {
+
+        }
+        public WaitForTime(double seconds)
+        {
+            _Time = DateTime.Now.AddSeconds(seconds);
+        }
+
+        public WaitForTime(DateTime time)
+        {
+            _Time = time;
+        }
+
+        public override bool Wait()
+        {
+            if(_Time > DateTime.Now)
+            {
+                return true;
+            }
+            Recycle();
+            return false;
+        }
+
+        public override WaitForTime Reset()
+        {
+            _Time = DateTime.MaxValue;
+            return this;
+        }
+
+        public static WaitForTime Build(double seconds) => Build(DateTime.Now.AddSeconds(seconds));
+        public static WaitForTime Build(DateTime time) => Build(w => w._Time = time);
+    }
+
+    /// <summary>
+    /// 按帧等待,简易版
+    /// </summary>
+    public sealed class WaitForFrame_S : ICoroutineWait
     {
         private long _Frame;
-        public WaitForEndOfFrame(int frame)
+        public WaitForFrame_S(int frame)
         {
             _Frame = frame;
         }
@@ -44,25 +122,68 @@ namespace CoroutineTest
             return _Frame-- > 0;
         }
     }
-    //异步等待
-    public sealed class WaitAsync : ICoroutineWait
+    /// <summary>
+    /// 按帧等待,回收版
+    /// </summary>
+    public sealed class WaitForFrame : CoroutineWaitBase<WaitForFrame>
+    {
+        private long _Frame;
+        public WaitForFrame() { }
+        public WaitForFrame(int frame)
+        {
+            _Frame = frame;
+        }
+
+        public override bool Wait()
+        {
+            if(_Frame-- > 0)
+            {
+                return true;
+            }
+            Recycle();
+            return false;
+        }
+
+        public override WaitForFrame Reset()
+        {
+            _Frame = 0;
+            return this;
+        }
+        public static WaitForFrame Build(int frame) => Build(w => w._Frame = frame);
+    }
+
+    /// <summary>
+    /// 异步等待,普通回收版
+    /// </summary>
+    public sealed class WaitAsync : CoroutineWaitBase<WaitAsync>
     {
         private Task _Task;
         private Action<Task> _CompletedCallbackAction;
+
+        public WaitAsync() { }
         public WaitAsync(Task task)
         {
             _Task = task;
         }
-        public bool Wait()
+
+        public override bool Wait()
         {
             bool wait = _Task != null && !_Task.IsCompleted;
             if(!wait)
             {
                 _CompletedCallbackAction?.Invoke(_Task);
+                Recycle();
             }
             return wait;
         }
 
+        public override WaitAsync Reset()
+        {
+            _Task = null;
+            _CompletedCallbackAction = null;
+            return this;
+        }
+        public static WaitAsync Build(Task task) => Build(w => w._Task = task);
         public WaitAsync CompletedCallback(Action<Task> action)
         {
             _CompletedCallbackAction = action;
@@ -74,28 +195,44 @@ namespace CoroutineTest
             return new WaitAsync(task);
         }
     }
-    public sealed class WaitAsync<T> : ICoroutineWait
+    /// <summary>
+    /// 异步等待,泛型回收版
+    /// </summary>
+    /// <typeparam name="T">异步返回值类型</typeparam>
+    public sealed class WaitAsync<T> : CoroutineWaitBase<WaitAsync<T>>
     {
         private Task<T> _Task;
         private Action<Task<T>> _CompletedCallbackAction;
         public T Result => _Task.Result;
+
+        public WaitAsync() { }
         public WaitAsync(Task<T> task)
         {
             _Task = task;
         }
-        public bool Wait()
+
+        public override bool Wait()
         {
             bool wait = _Task != null && !_Task.IsCompleted;
             if(!wait)
             {
                 _CompletedCallbackAction?.Invoke(_Task);
+                Recycle();
             }
             return wait;
         }
 
+        public override WaitAsync<T> Reset()
+        {
+            _Task = null;
+            _CompletedCallbackAction = null;
+            return this;
+        }
+        public static WaitAsync<T> Build(Task<T> task) => Build(w => w._Task = task);
         public WaitAsync<T> CompletedCallback(Action<Task<T>> action)
         {
-            _CompletedCallbackAction = action;
+            _CompletedCallbackAction = action;//需要协程结束时触发而不是异步完成时触发
+            //_Task.ContinueWith(action);
             return this;
         }
 
@@ -104,7 +241,8 @@ namespace CoroutineTest
             return new WaitAsync<T>(task);
         }
     }
-    #endregion
+
+    #endregion 自定义携程控制类型
 
     /// <summary>
     /// 协程实现类
@@ -114,14 +252,35 @@ namespace CoroutineTest
     /// </summary>
     public class Coroutine
     {
+        /// <summary>
+        /// 名字
+        /// </summary>
         public string Name { get; set; }
+        /// <summary>
+        /// 所属线程ID
+        /// </summary>
+        public int OwnerThreadID { get; set; }
         private ICoroutineWait _Wait;
         private IEnumerator _Enumerator;
+        /// <summary>
+        /// 是否已结束
+        /// </summary>
         public bool Finish { get; private set; }
+
         public Coroutine(IEnumerable enumerable,DateTime startTime)
         {
             _Enumerator = enumerable.GetEnumerator();
-            _Wait = new WaitForTime(startTime);
+            _Wait = new WaitForTime_S(startTime);
+            OwnerThreadID = -1;
+        }
+
+        public void Reset(IEnumerable enumerable,DateTime startTime)
+        {
+            Name = null;
+            Finish = false;
+            OwnerThreadID = -1;
+            _Enumerator = enumerable.GetEnumerator();
+            _Wait = new WaitForTime_S(startTime);
         }
 
         public void Update()
@@ -142,47 +301,67 @@ namespace CoroutineTest
 
     /// <summary>
     /// 协程对象基类
+    /// (单线程,所有CoroutineObject对象必须在调用UpdateObjects()的线程下，除了独立更新对象)
     /// </summary>
-    public abstract class CoroutineObject
+    public class CoroutineObject
     {
-        private static HashSet<CoroutineObject> CoroutineObjects = new HashSet<CoroutineObject>();
-        protected CoroutineObject()
+        private static HashSet<CoroutineObject> _CoroutineObjects = new HashSet<CoroutineObject>();
+
+        public CoroutineObject(bool collocation = true)
         {
-            CoroutineObjects.Add(this);//收集子类对象
+            if(collocation)
+            {
+                _CoroutineObjects.Add(this); //收集子类对象
+            }
         }
 
-        //释放资源
+        /// <summary>
+        /// 释放资源
+        /// </summary>
         public void Relese()
         {
-            CoroutineObjects.Remove(this);
-            Coroutines.Clear();
-        }
-        //独立更新,需要手动调用UpdateCoroutines
-        public void Distinct()
-        {
-            CoroutineObjects.Remove(this);
+            _CoroutineObjects.Remove(this);
+            _Coroutines.Clear();
         }
 
-        //更新所有子类对象
+        /// <summary>
+        /// 独立更新
+        /// (多线程，由线程独立调用UpdateCoroutines)
+        /// </summary>
+        public void Separate()
+        {
+            _CoroutineObjects.Remove(this);
+        }
+        /// <summary>
+        /// 托管,加入到总更新列表
+        /// (单线程)
+        /// </summary>
+        public void Collocation()
+        {
+            _CoroutineObjects.Add(this);
+        }
+
+        /// <summary>
+        /// 更新所有子类对象（单线程）
+        /// </summary>
         public static void UpdateObjects()
         {
-            foreach(var obj in CoroutineObjects)
+            foreach(var obj in _CoroutineObjects)
             {
                 obj.UpdateCoroutines();//调用子类对象的更新方法
             }
         }
 
-
-
         #region 更新和创建协程
 
-        private LinkedList<Coroutine> Coroutines = new LinkedList<Coroutine>();
+        protected LinkedList<Coroutine> _Coroutines = new LinkedList<Coroutine>();
+
         /// <summary>
-        /// 更新协程
+        /// 更新所有协程
         /// </summary>
-        protected void UpdateCoroutines()
+        protected virtual void UpdateCoroutines()
         {
-            LinkedListNode<Coroutine> node = Coroutines.First;
+            LinkedListNode<Coroutine> node = _Coroutines.First;
             while(node != null)
             {
                 node.Value.Update();
@@ -190,54 +369,268 @@ namespace CoroutineTest
                 {
                     var t = node;
                     node = node.Next;
-                    Coroutines.Remove(t);
+                    _Coroutines.Remove(t);
                 }
                 else
                 {
                     node = node.Next;
                 }
-
             }
         }
 
-        //创建一个协程并自动添加到协程列表中
+        /// <summary>
+        /// 创建一个协程并自动添加到协程列表中
+        /// </summary>
+        /// <param name="enumerable">迭代器</param>
+        /// <param name="waitSeconds">多少秒后开始执行</param>
+        /// <returns></returns>
         public Coroutine StartCoroutine(IEnumerable enumerable,double waitSeconds = 0)
         {
             Coroutine coroutine = new Coroutine(enumerable,DateTime.Now.AddSeconds(waitSeconds));
-            Coroutines.AddLast(coroutine);
+            _Coroutines.AddLast(coroutine);
             return coroutine;
         }
 
-        //添加一个手动创建的协程
-        public void AddCoroutine(Coroutine coroutine)
+        /// <summary>
+        /// 添加一个手动创建的协程
+        /// </summary>
+        /// <param name="coroutine">协程实列</param>
+        public virtual void AddCoroutine(Coroutine coroutine)
         {
-            Coroutines.AddLast(coroutine);
+            _Coroutines.AddLast(coroutine);
         }
 
-        //结束第一个匹配名字的协程，必须事先命名
-        public void StopCoroutine(string name)
+        /// <summary>
+        /// 结束第一个匹配名字的协程，必须事先命名
+        /// </summary>
+        /// <param name="name">名字</param>
+        public virtual Coroutine StopCoroutine(string name)
         {
-            if(string.IsNullOrEmpty(name)) return;
-            LinkedListNode<Coroutine> node = Coroutines.First;
+            if(string.IsNullOrEmpty(name)) return null;
+            LinkedListNode<Coroutine> node = _Coroutines.First;
             while(node != null)
             {
                 if(node.Value.Name.Equals(name))
                 {
-                    Coroutines.Remove(node);
-                    return;
+                    _Coroutines.Remove(node);
+                    return node.Value;
                 }
                 node = node.Next;
             }
+
+            return null;
         }
 
-        //结束所有协程
-        public void StopAllCoroutine()
+        /// <summary>
+        /// 结束所有协程
+        /// </summary>
+        public virtual void StopAllCoroutine()
         {
-            Coroutines.Clear();
+            _Coroutines.Clear();
         }
 
-        #endregion
+        #endregion 更新和创建协程
+    }
+    /// <summary>
+    /// 协程助手，或许只想启动一个协程不需要继承协程类，且会在不同线程启动
+    /// </summary>
+    public static class CoroutineHelper
+    {
+        private static ConcurrentDictionary<int,LinkedList<Coroutine>> _CoroutinesDictionary;
+        private static ConcurrentQueue<Coroutine> _CoroutinePool;
 
+        static CoroutineHelper()
+        {
+            _CoroutinesDictionary = new ConcurrentDictionary<int,LinkedList<Coroutine>>();
+            _CoroutinePool = new ConcurrentQueue<Coroutine>();
+        }
 
+        public static Coroutine GetCoroutine(IEnumerable enumerable,DateTime startTime)
+        {
+            if(_CoroutinePool.TryDequeue(out var coroutine))
+            {
+                coroutine.Reset(enumerable,startTime);
+            }
+            else
+            {
+                coroutine = new Coroutine(enumerable,startTime);
+            }
+            return coroutine;
+        }
+
+        public static LinkedList<Coroutine> GetThreadCoroutines(int threadID)
+        {
+            LinkedList<Coroutine> coroutines;
+            if(_CoroutinesDictionary.TryGetValue(threadID,out coroutines))
+            {
+                return coroutines;
+            }
+
+            return null;
+        }
+
+        /// <summary>
+        /// 更新所有协程
+        /// </summary>
+        /// <param name="threadID">线程ID</param>
+        public static void UpdateCoroutines(int threadID)
+        {
+            if(!_CoroutinesDictionary.TryGetValue(threadID,out var coroutines))
+            {
+                return;
+            }
+            LinkedListNode<Coroutine> node = coroutines.First;
+            while(node != null)
+            {
+                node.Value.Update();
+                if(node.Value.Finish)
+                {
+                    var t = node;
+                    node = node.Next;
+                    coroutines.Remove(t);
+                    _CoroutinePool.Enqueue(t.Value);
+                }
+                else
+                {
+                    node = node.Next;
+                }
+            }
+        }
+
+        public static void UpdateCoroutines()
+        {
+            UpdateCoroutines(Thread.CurrentThread.ManagedThreadId);
+        }
+
+        public static void UpdateCoroutines(LinkedList<Coroutine> coroutines)
+        {
+            if(coroutines == null)
+            {
+                return;
+            }
+            LinkedListNode<Coroutine> node = coroutines.First;
+            while(node != null)
+            {
+                node.Value.Update();
+                if(node.Value.Finish)
+                {
+                    var t = node;
+                    node = node.Next;
+                    coroutines.Remove(t);
+                    _CoroutinePool.Enqueue(t.Value);
+                }
+                else
+                {
+                    node = node.Next;
+                }
+            }
+        }
+
+        /// <summary>
+        /// 创建一个协程并自动添加到协程列表中
+        /// </summary>
+        /// <param name="threadID">线程ID</param>
+        /// <param name="enumerable">迭代器</param>
+        /// <param name="waitSeconds">多少秒后开始执行</param>
+        /// <param name="name">协程名字</param>
+        /// <returns>协程实列</returns>
+        public static Coroutine StartCoroutine(int threadID,IEnumerable enumerable,double waitSeconds = 0,string name = null)
+        {
+            if(!_CoroutinesDictionary.TryGetValue(threadID,out var coroutines))
+            {
+                coroutines = new LinkedList<Coroutine>();
+                if(!_CoroutinesDictionary.TryAdd(threadID,coroutines))
+                {
+                    return null;
+                }
+            }
+            Coroutine coroutine = GetCoroutine(enumerable,DateTime.Now.AddSeconds(waitSeconds));
+            coroutine.Name = name;
+            coroutine.OwnerThreadID = threadID;
+            coroutines.AddLast(coroutine);
+            return coroutine;
+        }
+
+        public static Coroutine StartCoroutine(IEnumerable enumerable,double waitSeconds = 0,string name = null)
+        {
+            return StartCoroutine(Thread.CurrentThread.ManagedThreadId,enumerable,waitSeconds,name);
+        }
+
+        /// <summary>
+        /// 添加一个手动创建的协程
+        /// </summary>
+        /// <param name="threadID">线程ID</param>
+        /// <param name="coroutine">协程实列</param>
+        public static void AddCoroutine(int threadID,Coroutine coroutine)
+        {
+            if(!_CoroutinesDictionary.TryGetValue(threadID,out var coroutines))
+            {
+                coroutines = new LinkedList<Coroutine>();
+                if(!_CoroutinesDictionary.TryAdd(threadID,coroutines))
+                {
+                    return;
+                }
+            }
+            coroutines.AddLast(coroutine);
+        }
+
+        public static void AddCoroutine(Coroutine coroutine)
+        {
+            AddCoroutine(Thread.CurrentThread.ManagedThreadId,coroutine);
+        }
+
+        /// <summary>
+        /// 结束第一个匹配名字的协程，必须事先命名
+        /// </summary>
+        /// <param name="threadID">线程ID</param>
+        /// <param name="name">名字</param>
+        public static Coroutine StopCoroutine(int threadID,string name)
+        {
+            if(string.IsNullOrEmpty(name)) return null;
+
+            if(!_CoroutinesDictionary.TryGetValue(threadID,out var coroutines))
+            {
+                return null;
+            }
+
+            LinkedListNode<Coroutine> node = coroutines.First;
+            while(node != null)
+            {
+                if(node.Value.Name.Equals(name))
+                {
+                    coroutines.Remove(node);
+                    return node.Value;
+                }
+                node = node.Next;
+            }
+
+            return null;
+        }
+
+        public static Coroutine StopCoroutine(string name)
+        {
+            return StopCoroutine(Thread.CurrentThread.ManagedThreadId,name);
+        }
+
+        /// <summary>
+        /// 结束所有协程,释放资源
+        /// </summary>
+        /// <param name="threadID">线程ID</param>
+        public static void StopAllCoroutine(int threadID)
+        {
+            if(_CoroutinesDictionary.TryRemove(threadID,out var coroutines))
+            {
+                foreach(var coroutine in coroutines)
+                {
+                    _CoroutinePool.Enqueue(coroutine);
+                }
+                coroutines.Clear();
+            }
+        }
+
+        public static void StopAllCoroutine()
+        {
+            StopAllCoroutine(Thread.CurrentThread.ManagedThreadId);
+        }
     }
 }

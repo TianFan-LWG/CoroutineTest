@@ -1,6 +1,8 @@
 ﻿using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
+using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -14,23 +16,48 @@ namespace CoroutineTest
     {
         static void Main(string[] args)
         {
+            Task.Run(() =>
+            {
+                int id = Task.CurrentId ?? 0;
+                var c = CoroutineHelper.StartCoroutine(id,Func1(id));
+                while(!c.Finish && c.OwnerThreadID == id)
+                {
+                    CoroutineHelper.UpdateCoroutines(id);//自己维护自己线程的协程更新
+                    Thread.Sleep(50);
+                }
+            });
+
+            Thread td = new Thread((tid) =>
+            {
+                int id = (int)tid;
+                var c = CoroutineHelper.StartCoroutine(id,Func1(id));
+                var cs = CoroutineHelper.GetThreadCoroutines(id);
+                while(!c.Finish && c.OwnerThreadID == id)
+                {
+                    CoroutineHelper.UpdateCoroutines(cs);//自己维护自己线程的协程更新
+                    Thread.Sleep(10);
+                }
+            })
+            { IsBackground = true };
+            td.Start(td.ManagedThreadId);
+
             MyClass test = new MyClass();
             test.Start();
             DateTime time = DateTime.Now;
             DateTime time1 = DateTime.Now;
             Random random = new Random();
 
-            while (true)
+            while(true)
             {
                 //更新对象 大概60帧/s
-                if (time1 < DateTime.Now)
+                if(time1 < DateTime.Now)
                 {
                     time1 = DateTime.Now.AddMilliseconds(17);
                     CoroutineObject.UpdateObjects(); //更新协程在游戏引擎里应该是由主控制类去调用，不需要用户自己调
                 }
 
                 //干别的事情
-                if (time > DateTime.Now)
+                if(time > DateTime.Now)
                 {
                     Thread.Sleep(1);
                     continue;
@@ -38,7 +65,33 @@ namespace CoroutineTest
 
                 Console.WriteLine("主循环：{0}",DateTime.Now);
 
-                time = DateTime.Now.AddSeconds(random.Next(1, 6));
+                time = DateTime.Now.AddSeconds(random.Next(1,6));
+            }
+
+            //test.Relese();
+        }
+
+        static IEnumerable Func1(int id)
+        {
+            int n = 100;
+            Random random = new Random();
+            while(n-- > 0)
+            {
+                yield return WaitForTime.Build(random.NextDouble() * 1.5);
+                Console.WriteLine("线程{0}：{1}",id,n);
+            }
+
+        }
+        static async IAsyncEnumerable<ICoroutineWait> Func2(int id)
+        {
+            int n = 100;
+            Random random = new Random();
+            while(n-- > 0)
+            {
+                Console.WriteLine("等============");
+                await Task.Delay(60000);
+                yield return WaitForTime.Build(random.NextDouble() * 1.5);
+                Console.WriteLine("线程{0}：{1}",id,n);
             }
 
         }
@@ -50,16 +103,16 @@ namespace CoroutineTest
         public void Start()
         {
             StartCoroutine(Func());
-            StartCoroutine(Func3());
+            StartCoroutine(Func3(),5);
         }
 
         IEnumerable Func()
         {
             Console.WriteLine("Func：开始执行协程。。。。");
             Console.WriteLine("Func：等待两秒。。。。");
-            yield return new WaitForTime(2);
+            yield return new WaitForTime_S(2);
             Console.WriteLine("Func：两秒时间到，再等待100帧后结束。。。。");
-            yield return new WaitForEndOfFrame(100);
+            yield return WaitForFrame.Build(100);
             Console.WriteLine("Func：协程结束。。。。");
             Console.WriteLine("Func：创建循环协程，并在15秒后开始执行。。。。");
             //协程套协程
@@ -82,19 +135,27 @@ namespace CoroutineTest
             }
         }
 
-        async Task<int> Func2()
+        async Task<int> Func2(int n)
         {
-            var r = await Task.Run(() => { Thread.Sleep(10000); return 666; });
+            var r = await Task.Run(() =>
+            {
+                Thread.Sleep(10000);
+                return -1^(-1<<n);
+            });
             return r;
         }
 
         IEnumerable Func3()
         {
             Console.WriteLine("Func3：等待异步执行。。。");
-            yield return new WaitAsync<int>(Func2()).CompletedCallback(t =>
-            {
-                Console.WriteLine("Func3：拿到异步执行结果：{0}",t.Result);
-            });
+            //Thread.Sleep(10000);//耗时操作会堵死拥有线程所以放到异步等待里做
+            //Console.WriteLine(-1 ^ (-1 << 5));
+            yield return WaitAsync<int>
+                .Build(Func2(5))
+                .CompletedCallback(t =>
+                {
+                    Console.WriteLine("Func3：拿到异步执行结果：{0}",t.Result);
+                });
 
             Console.WriteLine("Func3：异步执行完成。。。");
         }
