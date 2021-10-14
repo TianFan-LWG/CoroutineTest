@@ -18,7 +18,7 @@ namespace CoroutineTest
         {
             Task.Run(() =>
             {
-                int id = Task.CurrentId ?? 0;
+                int id = Thread.CurrentThread.ManagedThreadId;
                 var c = CoroutineHelper.StartCoroutine(id,Func1(id));
                 while(!c.Finish && c.OwnerThreadID == id)
                 {
@@ -126,12 +126,13 @@ namespace CoroutineTest
             while(true)
             {
                 Console.WriteLine("Func1：当前系统时间：{0},协程执行次数：{1}",DateTime.Now,count++);
-                if(count > 10)
+                if (count > 10)
                 {
                     Console.WriteLine("Func1：协程执行10次退出");
                     break;
                 }
                 yield return new WaitForTime(1);
+                //yield return null;//无限循环
             }
         }
 
