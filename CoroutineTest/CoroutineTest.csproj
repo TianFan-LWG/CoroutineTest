@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFramework>netcoreapp3.1</TargetFramework>
+    <TargetFramework>net6.0</TargetFramework>
     <AssemblyVersion>2021.4.16.0805</AssemblyVersion>
     <FileVersion>2021.4.16.0805</FileVersion>
   </PropertyGroup>
