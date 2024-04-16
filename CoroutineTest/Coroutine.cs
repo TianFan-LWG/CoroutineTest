@@ -307,67 +307,12 @@ namespace PressureTest
     /// </summary>
     public class CoroutineObject
     {
-        private static HashSet<CoroutineObject> _CoroutineObjects = new HashSet<CoroutineObject>();
-
-        public CoroutineObject(bool collocation = true)
-        {
-            if (collocation)
-            {
-                _CoroutineObjects.Add(this); //收集子类对象
-            }
-        }
-
         /// <summary>
         /// 释放资源
         /// </summary>
         public void Relese()
         {
-            _CoroutineObjects.Remove(this);
             _Coroutines.Clear();
-        }
-
-        /// <summary>
-        /// 独立更新
-        /// (多线程，由线程独立调用UpdateCoroutines)
-        /// </summary>
-        public void Separate()
-        {
-            _CoroutineObjects.Remove(this);
-        }
-        /// <summary>
-        /// 托管,加入到总更新列表
-        /// (单线程)
-        /// </summary>
-        public void Collocation()
-        {
-            _CoroutineObjects.Add(this);
-        }
-
-        /// <summary>
-        /// 更新所有子类对象（单线程）
-        /// </summary>
-        public static void UpdateObjects()
-        {
-            foreach (var obj in _CoroutineObjects)
-            {
-                obj.UpdateCoroutines();//调用子类对象的更新方法
-            }
-        }
-
-        public static int GetObjectCount()
-        {
-            return _CoroutineObjects.Count;
-        }
-
-        public static int GetCoroutineCount()
-        {
-            int count = 0;
-            foreach (var obj in _CoroutineObjects)
-            {
-                count += obj._Coroutines.Count;
-            }
-
-            return count;
         }
 
         #region 更新和创建协程
