@@ -239,6 +239,58 @@ namespace PressureTest
         }
     }
 
+    /// <summary>
+    /// 等待一个引用方法，直到返回为false
+    /// </summary>
+    public sealed class WaitFunc_S: ICoroutineWait
+    {
+        private readonly Func<bool> _func;
+        public WaitFunc_S(Func<bool> func)
+        {
+            _func = func;
+        }
+
+        public bool Wait()
+        {
+            return _func();
+        }
+    }
+
+    /// <summary>
+    /// 等待一个引用方法，直到返回为false
+    /// </summary>
+    public sealed class WaitFunc : CoroutineWaitBase<WaitFunc>
+    {
+        private Func<bool> _func;
+        static bool DefFunc() => false;
+        public WaitFunc(Func<bool> func)
+        {
+            _func = func;
+        }
+
+        public WaitFunc()
+        {
+            _func = DefFunc;
+        }
+
+        public override bool Wait()
+        {
+            if (_func())
+            {
+                return true;
+            }
+            Recycle();
+            return false;
+        }
+
+        public override WaitFunc Reset()
+        {
+            _func = DefFunc;
+            return this;
+        }
+        public static WaitFunc Build(Func<bool> func) => Build(w => w._func = func);
+    }
+
     #endregion 自定义协程控制类型
 
     /// <summary>
