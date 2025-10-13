@@ -574,6 +574,19 @@ namespace PressureTest
         {
             return StartCoroutine(Thread.CurrentThread.ManagedThreadId, enumerable, waitSeconds, name);
         }
+        public static Coroutine StartCoroutine(int threadID, Action action, double waitSeconds = 0, string name = null)
+        {
+            return StartCoroutine(threadID, StartActionHelper(action), waitSeconds, name);
+        }
+        public static Coroutine StartCoroutine(Action action, double waitSeconds = 0, string name = null)
+        {
+            return StartCoroutine(Thread.CurrentThread.ManagedThreadId, StartActionHelper(action), waitSeconds, name);
+        }
+        private static IEnumerable StartActionHelper(Action action)
+        {
+            yield return WaitForFrame.Build(1);
+            action?.Invoke();
+        }
 
         /// <summary>
         /// 添加一个手动创建的协程
