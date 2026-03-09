@@ -303,13 +303,20 @@ namespace PressureTest
         {
             _timeOut = timeOut;
         }
-        public CoroutineWaitState() : this(DateTime.MaxValue) { }
-        public CoroutineWaitState(TimeSpan timeOut) : this(DateTime.Now + timeOut) { }
+
+        public CoroutineWaitState() : this(DateTime.MaxValue)
+        {
+        }
+
+        public CoroutineWaitState(TimeSpan timeOut) : this(DateTime.Now + timeOut)
+        {
+        }
 
         public void Lock()
         {
             _isLock = true;
         }
+
         public void Release()
         {
             _isLock = false;
@@ -321,27 +328,75 @@ namespace PressureTest
             {
                 _isLock = false;
             }
+
             return _isLock;
         }
     }
-    public class CoroutineWaitState<T> : ICoroutineWait
+    public class CoroutineWaitState<TArg> : ICoroutineWait
     {
         private bool _isLock;
-        public T Data { get; private set; }
         private readonly DateTime _timeOut;
-
+        public TArg Arg { get; private set; }
         public CoroutineWaitState(DateTime timeOut)
         {
             _timeOut = timeOut;
         }
-        public CoroutineWaitState() : this(DateTime.MaxValue) { }
-        public CoroutineWaitState(TimeSpan timeOut) : this(DateTime.Now + timeOut) { }
+
+        public CoroutineWaitState() : this(DateTime.MaxValue)
+        {
+        }
+
+        public CoroutineWaitState(TimeSpan timeOut) : this(DateTime.Now + timeOut)
+        {
+        }
+
+        public void Lock(TArg arg)
+        {
+            _isLock = true;
+            Arg = arg;
+        }
+
+        public void Release()
+        {
+            _isLock = false;
+        }
+
+        public bool Wait()
+        {
+            if (DateTime.Now > _timeOut)
+            {
+                _isLock = false;
+            }
+
+            return _isLock;
+        }
+    }
+    public class CoroutineWaitStateR<TResult> : ICoroutineWait
+    {
+        private bool _isLock;
+        public TResult Data { get; private set; }
+        private readonly DateTime _timeOut;
+
+        public CoroutineWaitStateR(DateTime timeOut)
+        {
+            _timeOut = timeOut;
+        }
+
+        public CoroutineWaitStateR() : this(DateTime.MaxValue)
+        {
+        }
+
+        public CoroutineWaitStateR(TimeSpan timeOut) : this(DateTime.Now + timeOut)
+        {
+        }
+
         public void Lock()
         {
             _isLock = true;
-            Data = default(T);
+            Data = default(TResult);
         }
-        public void Release(T data)
+
+        public void Release(TResult data)
         {
             Data = data;
             _isLock = false;
@@ -353,6 +408,51 @@ namespace PressureTest
             {
                 _isLock = false;
             }
+
+            return _isLock;
+        }
+    }
+
+    public class CoroutineWaitStateR<TArg, TResult> : ICoroutineWait
+    {
+        private bool _isLock;
+        public TArg Arg { get; private set; }
+        public TResult Data { get; private set; }
+        private readonly DateTime _timeOut;
+
+        public CoroutineWaitStateR(DateTime timeOut)
+        {
+            _timeOut = timeOut;
+        }
+
+        public CoroutineWaitStateR() : this(DateTime.MaxValue)
+        {
+        }
+
+        public CoroutineWaitStateR(TimeSpan timeOut) : this(DateTime.Now + timeOut)
+        {
+        }
+
+        public void Lock(TArg arg)
+        {
+            _isLock = true;
+            Data = default(TResult);
+            Arg = arg;
+        }
+
+        public void Release(TResult data)
+        {
+            Data = data;
+            _isLock = false;
+        }
+
+        public bool Wait()
+        {
+            if (DateTime.Now > _timeOut)
+            {
+                _isLock = false;
+            }
+
             return _isLock;
         }
     }
