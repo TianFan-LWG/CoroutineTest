@@ -298,7 +298,7 @@ namespace PressureTest
     {
         private bool _isLock;
         private readonly DateTime _timeOut;
-
+        public bool IsTimeOut { get; private set; }
         public CoroutineWaitState(DateTime timeOut)
         {
             _timeOut = timeOut;
@@ -327,6 +327,7 @@ namespace PressureTest
             if (DateTime.Now > _timeOut)
             {
                 _isLock = false;
+                IsTimeOut = true;
             }
 
             return _isLock;
@@ -336,6 +337,7 @@ namespace PressureTest
     {
         private bool _isLock;
         private readonly DateTime _timeOut;
+        public bool IsTimeOut { get; private set; }
         public TArg Arg { get; private set; }
         public CoroutineWaitState(DateTime timeOut)
         {
@@ -366,6 +368,7 @@ namespace PressureTest
             if (DateTime.Now > _timeOut)
             {
                 _isLock = false;
+                IsTimeOut = true;
             }
 
             return _isLock;
@@ -376,7 +379,7 @@ namespace PressureTest
         private bool _isLock;
         public TResult Data { get; private set; }
         private readonly DateTime _timeOut;
-
+        public bool IsTimeOut { get; private set; }
         public CoroutineWaitStateR(DateTime timeOut)
         {
             _timeOut = timeOut;
@@ -407,6 +410,7 @@ namespace PressureTest
             if (DateTime.Now > _timeOut)
             {
                 _isLock = false;
+                IsTimeOut = true;
             }
 
             return _isLock;
@@ -419,7 +423,7 @@ namespace PressureTest
         public TArg Arg { get; private set; }
         public TResult Data { get; private set; }
         private readonly DateTime _timeOut;
-
+        public bool IsTimeOut { get; private set; }
         public CoroutineWaitStateR(DateTime timeOut)
         {
             _timeOut = timeOut;
@@ -451,6 +455,7 @@ namespace PressureTest
             if (DateTime.Now > _timeOut)
             {
                 _isLock = false;
+                IsTimeOut = true;
             }
 
             return _isLock;
