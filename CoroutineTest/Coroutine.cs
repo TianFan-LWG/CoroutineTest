@@ -242,7 +242,7 @@ namespace PressureTest
     /// <summary>
     /// 等待一个引用方法，直到返回为false
     /// </summary>
-    public sealed class WaitFunc_S: ICoroutineWait
+    public sealed class WaitFunc_S : ICoroutineWait
     {
         private readonly Func<bool> _func;
         public WaitFunc_S(Func<bool> func)
@@ -289,6 +289,72 @@ namespace PressureTest
             return this;
         }
         public static WaitFunc Build(Func<bool> func) => Build(w => w._func = func);
+    }
+
+    /// <summary>
+    /// 协程状态类，一致等待到解锁
+    /// </summary>
+    public class CoroutineWaitState : ICoroutineWait
+    {
+        private bool _isLock;
+        private readonly DateTime _timeOut;
+
+        public CoroutineWaitState(DateTime timeOut)
+        {
+            _timeOut = timeOut;
+        }
+        public CoroutineWaitState() : this(DateTime.MaxValue) { }
+        public CoroutineWaitState(TimeSpan timeOut) : this(DateTime.Now + timeOut) { }
+
+        public void Lock()
+        {
+            _isLock = true;
+        }
+        public void Release()
+        {
+            _isLock = false;
+        }
+
+        public bool Wait()
+        {
+            if (DateTime.Now > _timeOut)
+            {
+                _isLock = false;
+            }
+            return _isLock;
+        }
+    }
+    public class CoroutineWaitState<T> : ICoroutineWait
+    {
+        private bool _isLock;
+        public T Data { get; private set; }
+        private readonly DateTime _timeOut;
+
+        public CoroutineWaitState(DateTime timeOut)
+        {
+            _timeOut = timeOut;
+        }
+        public CoroutineWaitState() : this(DateTime.MaxValue) { }
+        public CoroutineWaitState(TimeSpan timeOut) : this(DateTime.Now + timeOut) { }
+        public void Lock()
+        {
+            _isLock = true;
+            Data = default(T);
+        }
+        public void Release(T data)
+        {
+            Data = data;
+            _isLock = false;
+        }
+
+        public bool Wait()
+        {
+            if (DateTime.Now > _timeOut)
+            {
+                _isLock = false;
+            }
+            return _isLock;
+        }
     }
 
     #endregion 自定义协程控制类型
@@ -569,11 +635,55 @@ namespace PressureTest
             coroutines.AddLast(coroutine);
             return coroutine;
         }
-
+        public static Coroutine StartCoroutine(int threadID, IEnumerable enumerable, DateTime startTime, string name = null)
+        {
+            if (!_CoroutinesDictionary.TryGetValue(threadID, out var coroutines))
+            {
+                coroutines = new LinkedList<Coroutine>();
+                if (!_CoroutinesDictionary.TryAdd(threadID, coroutines))
+                {
+                    return null;
+                }
+            }
+            Coroutine coroutine = GetCoroutine(enumerable, startTime);
+            coroutine.Name = name;
+            coroutine.OwnerThreadID = threadID;
+            coroutines.AddLast(coroutine);
+            return coroutine;
+        }
+        public static Coroutine StartCoroutine(int threadID, IEnumerable enumerable, string name = null)
+        {
+            return StartCoroutine(threadID, enumerable, DateTime.Now, name);
+        }
+        public static Coroutine StartCoroutine(int threadID, IEnumerable enumerable, TimeSpan waitTime, string name = null)
+        {
+            if (!_CoroutinesDictionary.TryGetValue(threadID, out var coroutines))
+            {
+                coroutines = new LinkedList<Coroutine>();
+                if (!_CoroutinesDictionary.TryAdd(threadID, coroutines))
+                {
+                    return null;
+                }
+            }
+            Coroutine coroutine = GetCoroutine(enumerable, DateTime.Now + waitTime);
+            coroutine.Name = name;
+            coroutine.OwnerThreadID = threadID;
+            coroutines.AddLast(coroutine);
+            return coroutine;
+        }
         public static Coroutine StartCoroutine(IEnumerable enumerable, double waitSeconds = 0, string name = null)
         {
             return StartCoroutine(Thread.CurrentThread.ManagedThreadId, enumerable, waitSeconds, name);
         }
+        public static Coroutine StartCoroutine(IEnumerable enumerable, DateTime startTime, string name = null)
+        {
+            return StartCoroutine(Thread.CurrentThread.ManagedThreadId, enumerable, startTime, name);
+        }
+        public static Coroutine StartCoroutine(IEnumerable enumerable, TimeSpan waitTime, string name = null)
+        {
+            return StartCoroutine(Thread.CurrentThread.ManagedThreadId, enumerable, waitTime, name);
+        }
+        // action
         public static Coroutine StartCoroutine(int threadID, Action action, double waitSeconds = 0, string name = null)
         {
             return StartCoroutine(threadID, StartActionHelper(action), waitSeconds, name);
@@ -582,10 +692,59 @@ namespace PressureTest
         {
             return StartCoroutine(Thread.CurrentThread.ManagedThreadId, StartActionHelper(action), waitSeconds, name);
         }
+        public static Coroutine StartCoroutine(int threadID, Action action, DateTime startTime, string name = null)
+        {
+            return StartCoroutine(threadID, StartActionHelper(action), startTime, name);
+        }
+        public static Coroutine StartCoroutine(Action action, DateTime startTime, string name = null)
+        {
+            return StartCoroutine(Thread.CurrentThread.ManagedThreadId, StartActionHelper(action), startTime, name);
+        }
+        public static Coroutine StartCoroutine(int threadID, Action action, TimeSpan waitTime, string name = null)
+        {
+            return StartCoroutine(threadID, StartActionHelper(action), waitTime, name);
+        }
+        public static Coroutine StartCoroutine(Action action, TimeSpan waitTime, string name = null)
+        {
+            return StartCoroutine(Thread.CurrentThread.ManagedThreadId, StartActionHelper(action), waitTime, name);
+        }
+
+        //action T
+
+        public static Coroutine StartCoroutine<T>(int threadID, Action<T> action, T arg, double waitSeconds = 0, string name = null)
+        {
+            return StartCoroutine(threadID, StartActionHelper(action, arg), waitSeconds, name);
+        }
+        public static Coroutine StartCoroutine<T>(Action<T> action, T arg, double waitSeconds = 0, string name = null)
+        {
+            return StartCoroutine(Thread.CurrentThread.ManagedThreadId, StartActionHelper(action, arg), waitSeconds, name);
+        }
+        public static Coroutine StartCoroutine<T>(int threadID, Action<T> action, T arg, DateTime startTime, string name = null)
+        {
+            return StartCoroutine(threadID, StartActionHelper(action, arg), startTime, name);
+        }
+        public static Coroutine StartCoroutine<T>(Action<T> action, T arg, DateTime startTime, string name = null)
+        {
+            return StartCoroutine(Thread.CurrentThread.ManagedThreadId, StartActionHelper(action, arg), startTime, name);
+        }
+        public static Coroutine StartCoroutine<T>(int threadID, Action<T> action, T arg, TimeSpan waitTime, string name = null)
+        {
+            return StartCoroutine(threadID, StartActionHelper(action, arg), waitTime, name);
+        }
+        public static Coroutine StartCoroutine<T>(Action<T> action, T arg, TimeSpan waitTime, string name = null)
+        {
+            return StartCoroutine(Thread.CurrentThread.ManagedThreadId, StartActionHelper(action, arg), waitTime, name);
+        }
+
         private static IEnumerable StartActionHelper(Action action)
         {
             yield return WaitForFrame.Build(1);
             action?.Invoke();
+        }
+        private static IEnumerable StartActionHelper<T>(Action<T> action, T arg)
+        {
+            yield return WaitForFrame.Build(1);
+            action?.Invoke(arg);
         }
 
         /// <summary>
