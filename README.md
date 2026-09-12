@@ -153,25 +153,31 @@ IEnumerable ParentCoroutine()
 ```csharp
 IEnumerable MyCoroutine()
 {
-    // 带参数的状态等待
+    // 带参数的状态等待：创建后立即Lock并携带参数
     var waitStateA = new CoroutineWaitStateA<string>();
+    waitStateA.Lock(" hello ");
+
+    // 在另一个线程中使用附带的参数进行处理，完成后解锁
     Task.Run(() =>
     {
         Thread.Sleep(2000);
-        waitStateA.Lock(" hello ");
+        Console.WriteLine($"处理参数: {waitStateA.Arg}");
+        waitStateA.Release();
     });
 
     yield return waitStateA;
-    Console.WriteLine($"收到参数: {waitStateA.Arg}");
+    Console.WriteLine("参数处理完成");
 
-    // 带参数和返回值的状态等待
+    // 带参数和返回值的状态等待：创建后立即Lock并携带参数
     var waitStateAR = new CoroutineWaitStateAR<string, int>();
     waitStateAR.Lock("world");
 
+    // 在另一个线程中使用附带的参数，调用Release返回结果
     Task.Run(() =>
     {
         Thread.Sleep(2000);
-        waitStateAR.Release(42);
+        int result = waitStateAR.Arg.Length * 7; // 使用Arg进行计算
+        waitStateAR.Release(result);
     });
 
     yield return waitStateAR;
