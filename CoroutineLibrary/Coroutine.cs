@@ -20,7 +20,7 @@ namespace CoroutineLibrary
         /// </summary>
         public int OwnerThreadID { get; set; }
         private ICoroutineWait _Wait;
-        private IEnumerator _Enumerator;
+        private CoroutineEnumerator _Enumerator;
         /// <summary>
         /// 是否已结束
         /// </summary>
@@ -28,7 +28,7 @@ namespace CoroutineLibrary
 
         public Coroutine(IEnumerable enumerable, DateTime startTime)
         {
-            _Enumerator = enumerable.GetEnumerator();
+            _Enumerator = new CoroutineEnumerator(enumerable);
             _Wait = new WaitForTime_S(startTime);
             OwnerThreadID = -1;
         }
@@ -38,7 +38,8 @@ namespace CoroutineLibrary
             Name = null;
             Finish = false;
             OwnerThreadID = -1;
-            _Enumerator = enumerable.GetEnumerator();
+            _Enumerator?.Dispose();
+            _Enumerator = new CoroutineEnumerator(enumerable);
             _Wait = new WaitForTime_S(startTime);
         }
 
@@ -52,12 +53,17 @@ namespace CoroutineLibrary
                 _Wait = _Enumerator.Current as ICoroutineWait;
                 if (_Wait == null && _Enumerator.Current is IEnumerable enumerable)
                 {
-                    _Enumerator = enumerable.GetEnumerator();
+                    _Enumerator = new CoroutineEnumerator(enumerable, _Enumerator);
                     _Wait = new WaitForFrame_S(1);
                 }
             }
+            else if(_Enumerator.ToNextNode(out CoroutineEnumerator nextNode))
+            {
+                _Enumerator = nextNode;
+            }
             else
             {
+                _Enumerator.Dispose();
                 Finish = true;
             }
         }
