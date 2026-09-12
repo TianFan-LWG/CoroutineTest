@@ -8,7 +8,8 @@ CoroutineLibrary是一个轻量级的C#协程库，用于在.NET项目中实现�
 - **多种等待类型**：支持按时间等待、按帧等待、异步操作等待等
 - **对象池机制**：使用对象池减少GC压力，提高性能
 - **线程安全**：支持多线程环境下的协程管理
-- **灵活的状态管理**：提供CoroutineWaitState系列类，支持复杂的状态等待场景
+- **灵活的状态管理**：提供CoroutineWaitState系列类，支持带参数、带返回值的复杂状态等待场景
+- **嵌套协程支持**：协程中可以yield return子IEnumerable，子协程执行完毕后自动返回父协程继续执行
 - **易于集成**：可以轻松集成到任何.NET项目中
 
 ## 项目结构
@@ -26,7 +27,8 @@ CoroutineTest/
 │   ├── WaitFunc_S.cs         # 简易版函数等待
 │   ├── WaitFunc.cs           # 回收版函数等待
 │   ├── CoroutineWaitState.cs # 状态等待
-│   ├── CoroutineWaitStateR.cs # 带返回值的状态等待
+│   ├── CoroutineWaitStateAR.cs # 带参数/返回值的状态等待
+│   ├── CoroutineEnumerator.cs # 协程迭代器代理（支持嵌套IEnumerable切换）
 │   ├── Coroutine.cs          # 协程实现
 │   ├── CoroutineObject.cs    # 协程对象基类
 │   └── CoroutineHelper.cs    # 协程助手类
@@ -49,15 +51,20 @@ CoroutineTest/
 - **WaitAsync**：等待异步操作完成
 - **WaitFunc**：等待函数返回false
 - **CoroutineWaitState**：等待状态解锁
-- **CoroutineWaitStateR**：等待状态解锁并获取返回值
+- **CoroutineWaitState<TArg>**：等待状态解锁并携带参数（CoroutineWaitStateA<TArg>为新版等价类）
+- **CoroutineWaitStateR<TResult>**：等待状态解锁并获取返回值
+- **CoroutineWaitStateAR<TArg, TResult>**：等待状态解锁，携带参数并获取返回值
 
-### 4. Coroutine
+### 4. CoroutineEnumerator
+协程迭代器代理，包装IEnumerator并以链表节点的方式管理嵌套的IEnumerable。当子IEnumerable执行完毕后，自动切换回父协程继续执行，并负责释放迭代器资源。
+
+### 5. Coroutine
 协程的核心实现，管理协程的状态和执行。
 
-### 5. CoroutineObject
+### 6. CoroutineObject
 协程对象基类，提供协程的管理功能，如启动、停止协程等。
 
-### 6. CoroutineHelper
+### 7. CoroutineHelper
 协程助手类，提供静态方法来启动和管理协程，无需继承CoroutineObject。
 
 ## 使用示例
@@ -120,6 +127,55 @@ IEnumerable MyCoroutine()
     // 等待解锁
     yield return waitState;
     Console.WriteLine("状态已解锁");
+}
+```
+
+### 嵌套协程（连续切换IEnumerable）
+
+```csharp
+IEnumerable ChildCoroutine()
+{
+    Console.WriteLine("子协程开始");
+    yield return WaitForTime.Build(1.0);
+    Console.WriteLine("子协程结束");
+}
+
+IEnumerable ParentCoroutine()
+{
+    Console.WriteLine("父协程开始");
+    yield return ChildCoroutine(); // 子协程执行完毕后，自动回到父协程继续执行
+    Console.WriteLine("回到父协程继续执行");
+}
+```
+
+### 使用CoroutineWaitStateA/CoroutineWaitStateAR
+
+```csharp
+IEnumerable MyCoroutine()
+{
+    // 带参数的状态等待
+    var waitStateA = new CoroutineWaitStateA<string>();
+    Task.Run(() =>
+    {
+        Thread.Sleep(2000);
+        waitStateA.Lock(" hello ");
+    });
+
+    yield return waitStateA;
+    Console.WriteLine($"收到参数: {waitStateA.Arg}");
+
+    // 带参数和返回值的状态等待
+    var waitStateAR = new CoroutineWaitStateAR<string, int>();
+    waitStateAR.Lock("world");
+
+    Task.Run(() =>
+    {
+        Thread.Sleep(2000);
+        waitStateAR.Release(42);
+    });
+
+    yield return waitStateAR;
+    Console.WriteLine($"参数: {waitStateAR.Arg}，返回值: {waitStateAR.Result}");
 }
 ```
 
