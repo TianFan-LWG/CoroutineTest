@@ -51,7 +51,7 @@ CoroutineTest/
 - **WaitAsync**：等待异步操作完成
 - **WaitFunc**：等待函数返回false
 - **CoroutineWaitState**：等待状态解锁
-- **CoroutineWaitState<TArg>**：等待状态解锁并携带参数（CoroutineWaitStateA<TArg>为新版等价类）
+- **CoroutineWaitStateA<TArg>**：等待状态解锁并携带参数
 - **CoroutineWaitStateR<TResult>**：等待状态解锁并获取返回值
 - **CoroutineWaitStateAR<TArg, TResult>**：等待状态解锁，携带参数并获取返回值
 
