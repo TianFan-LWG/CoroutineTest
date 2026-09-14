@@ -60,6 +60,7 @@ namespace CoroutineLibrary
             else if(_Enumerator.ToNextNode(out CoroutineEnumerator nextNode))
             {
                 _Enumerator = nextNode;
+                _Wait = new WaitForFrame_S(1);
             }
             else
             {
