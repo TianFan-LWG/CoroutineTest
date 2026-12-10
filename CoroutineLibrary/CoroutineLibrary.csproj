@@ -8,5 +8,15 @@
 		<Company>TianFan</Company>
 		<Description>Coroutine library for C#</Description>
 		<PackageTags>Coroutine;Async;Task</PackageTags>
+		<Title>CoroutineLibrary</Title>
+		<PackageProjectUrl>https://github.com/TianFan-LWG/Coroutine</PackageProjectUrl>
+		<RepositoryUrl>https://github.com/TianFan-LWG/Coroutine.git</RepositoryUrl>
+		<RepositoryType>git</RepositoryType>
+		<PackageLicenseExpression>MIT</PackageLicenseExpression>
+		<PackageReadmeFile>README.nuget.md</PackageReadmeFile>
 	</PropertyGroup>
+
+	<ItemGroup>
+		<None Include="README.nuget.md" Pack="true" PackagePath="\" />
+	</ItemGroup>
 </Project>
