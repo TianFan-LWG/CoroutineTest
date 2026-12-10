@@ -1,9 +1,12 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
-  <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
-    <ImplicitUsings>enable</ImplicitUsings>
-    <Nullable>enable</Nullable>
-  </PropertyGroup>
-
+	<PropertyGroup>
+		<TargetFramework>netstandard2.0</TargetFramework>
+		<PackageId>TF.Coroutine</PackageId>
+		<Version>1.0.0</Version>
+		<Authors>TianFan</Authors>
+		<Company>TianFan</Company>
+		<Description>Coroutine library for C#</Description>
+		<PackageTags>Coroutine;Async;Task</PackageTags>
+	</PropertyGroup>
 </Project>
